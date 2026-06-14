@@ -1,7 +1,8 @@
 const state = {
   dashboard: null,
   statusFilter: 'all',
-  pendingSubmit: null
+  pendingSubmit: null,
+  currentRole: 'operator'
 };
 
 const money = new Intl.NumberFormat('zh-CN', {
@@ -12,6 +13,7 @@ const money = new Intl.NumberFormat('zh-CN', {
 
 const els = {
   statusFilter: document.querySelector('#statusFilter'),
+  roleSwitch: document.querySelector('#roleSwitch'),
   refreshBtn: document.querySelector('#refreshBtn'),
   intakeForm: document.querySelector('#intakeForm'),
   formMessage: document.querySelector('#formMessage'),
@@ -28,7 +30,12 @@ const els = {
   dialogCancelBtn: document.querySelector('#dialogCancelBtn'),
   dialogTitle: document.querySelector('#dialogTitle'),
   dialogBody: document.querySelector('#dialogBody'),
-  dialogSubmitBtn: document.querySelector('#dialogSubmitBtn')
+  dialogSubmitBtn: document.querySelector('#dialogSubmitBtn'),
+  printDialog: document.querySelector('#printDialog'),
+  printDialogTitle: document.querySelector('#printDialogTitle'),
+  printContent: document.querySelector('#printContent'),
+  printBtn: document.querySelector('#printBtn'),
+  closePrintBtn: document.querySelector('#closePrintBtn')
 };
 
 async function request(url, options = {}) {
@@ -67,6 +74,11 @@ function badgeClass(order) {
   if (['intake', 'quoted', 'approved'].includes(order.status)) return 'warning';
   if (order.status === 'cancelled') return 'danger';
   return '';
+}
+
+function canPrint(order) {
+  if (state.currentRole === 'admin') return true;
+  return ['ready', 'delivered'].includes(order.status);
 }
 
 async function loadDashboard() {
@@ -154,6 +166,7 @@ function renderOrders() {
           <button class="secondary-btn" data-action="quality-check" data-id="${order.id}" ${!order.canQualityCheck ? 'disabled' : ''}>质检</button>
           <button class="primary-btn" data-action="deliver" data-id="${order.id}" ${!order.canDeliver ? 'disabled' : ''}>交付</button>
           <button class="danger-btn" data-action="cancel" data-id="${order.id}" ${order.status === 'delivered' || order.status === 'cancelled' ? 'disabled' : ''}>取消</button>
+          <button class="secondary-btn print-btn" data-action="print" data-id="${order.id}" ${!canPrint(order) ? 'disabled' : ''}>打印工单</button>
         </div>
       </article>
     `;
@@ -302,6 +315,193 @@ function cancelDialog(order) {
   });
 }
 
+function buildPrintView(order) {
+  const device = order.device;
+  const diagnosis = order.diagnosis;
+  const quote = order.quote;
+  const refurbishments = order.refurbishments || [];
+  const qualityCheck = order.qualityCheck;
+  const delivery = order.delivery;
+
+  const quoteItemsHtml = quote?.items?.length
+    ? quote.items.map(item => `
+        <tr>
+          <td>${escapeHtml(item.name)}</td>
+          <td class="num">${money.format(item.cost)}</td>
+          <td class="num">${money.format(item.price)}</td>
+        </tr>
+      `).join('')
+    : '<tr><td colspan="3">暂无报价明细</td></tr>';
+
+  const refurbishHtml = refurbishments.length
+    ? refurbishments.map((item, idx) => `
+        <div class="refurbish-item">
+          <div class="refurbish-head">
+            <span class="refurbish-idx">第 ${idx + 1} 条</span>
+            <span class="refurbish-operator">操作人：${escapeHtml(item.operator)}</span>
+            <span class="refurbish-hours">工时：${item.hours} 小时</span>
+          </div>
+          <div class="refurbish-content">${escapeHtml(item.content)}</div>
+          <div class="refurbish-time">时间：${formatTime(item.createdAt)}</div>
+        </div>
+      `).join('')
+    : '<p class="muted">暂无翻新记录</p>';
+
+  return `
+    <div class="print-document">
+      <div class="print-header">
+        <div class="print-title">
+          <h1>设备翻新工单</h1>
+          <p class="print-subtitle">Refurbish Work Order</p>
+        </div>
+        <div class="print-meta">
+          <p><strong>工单编号：</strong>${escapeHtml(order.orderNo)}</p>
+          <p><strong>工单状态：</strong>${escapeHtml(order.statusLabel)}</p>
+          <p><strong>优先级：</strong>${order.priority === 'urgent' ? '加急' : order.priority === 'low' ? '低' : '普通'}</p>
+          <p><strong>来源：</strong>${escapeHtml(order.source)}</p>
+          <p><strong>创建时间：</strong>${formatTime(order.createdAt)}</p>
+        </div>
+      </div>
+
+      <section class="print-section">
+        <h2>客户信息</h2>
+        <div class="info-grid">
+          <div class="info-item">
+            <span class="info-label">客户姓名</span>
+            <span class="info-value">${escapeHtml(order.customer.name)}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">联系电话</span>
+            <span class="info-value">${escapeHtml(order.customer.phone)}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="print-section">
+        <h2>设备信息</h2>
+        <div class="info-grid">
+          <div class="info-item">
+            <span class="info-label">设备类型</span>
+            <span class="info-value">${escapeHtml(device.category)}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">品牌</span>
+            <span class="info-value">${escapeHtml(device.brand)}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">型号</span>
+            <span class="info-value">${escapeHtml(device.model)}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">序列号</span>
+            <span class="info-value">${escapeHtml(device.serialNo || '未填')}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">外观等级</span>
+            <span class="info-value">${escapeHtml(device.appearance)}</span>
+          </div>
+          <div class="info-item">
+            <span class="info-label">随机附件</span>
+            <span class="info-value">${escapeHtml(device.accessories || '无')}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="print-section">
+        <h2>诊断结论</h2>
+        ${diagnosis ? `
+          <div class="diagnosis-block">
+            <p><strong>故障描述：</strong></p>
+            <p class="diagnosis-text">${escapeHtml(diagnosis.fault)}</p>
+            <p><strong>诊断结果：</strong></p>
+            <p class="diagnosis-text">${escapeHtml(diagnosis.result)}</p>
+            <p class="diagnosis-meta">
+              <span>技师：${escapeHtml(diagnosis.technician)}</span>
+              <span>诊断时间：${formatTime(diagnosis.checkedAt)}</span>
+            </p>
+          </div>
+        ` : '<p class="muted">尚未进行诊断</p>'}
+      </section>
+
+      <section class="print-section">
+        <h2>报价明细</h2>
+        ${quote ? `
+          <table class="quote-table">
+            <thead>
+              <tr>
+                <th>项目</th>
+                <th class="num">成本</th>
+                <th class="num">报价</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${quoteItemsHtml}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>合计</th>
+                <th class="num">${money.format(quote.costTotal || 0)}</th>
+                <th class="num">${money.format(quote.priceTotal || 0)}</th>
+              </tr>
+              <tr>
+                <th colspan="2">毛利</th>
+                <th class="num">${money.format(order.grossProfit || 0)}</th>
+              </tr>
+            </tfoot>
+          </table>
+          ${quote.confirmed ? `<p class="quote-status">报价已确认 · 确认时间：${formatTime(quote.confirmedAt)}</p>` : '<p class="quote-status">报价待确认</p>'}
+        ` : '<p class="muted">暂无报价</p>'}
+      </section>
+
+      <section class="print-section">
+        <h2>翻新内容</h2>
+        <div class="refurbish-list">
+          ${refurbishHtml}
+        </div>
+      </section>
+
+      ${qualityCheck ? `
+      <section class="print-section">
+        <h2>质检记录</h2>
+        <div class="qc-block">
+          <p><strong>质检结果：</strong><span class="qc-result ${qualityCheck.result === 'pass' ? 'pass' : 'fail'}">${qualityCheck.result === 'pass' ? '通过' : '退回'}</span></p>
+          <p><strong>质检人：</strong>${escapeHtml(qualityCheck.inspector)}</p>
+          <p><strong>备注：</strong>${escapeHtml(qualityCheck.notes || '无')}</p>
+          <p><strong>质检时间：</strong>${formatTime(qualityCheck.checkedAt)}</p>
+        </div>
+      </section>
+      ` : ''}
+
+      ${delivery ? `
+      <section class="print-section">
+        <h2>交付记录</h2>
+        <div class="delivery-block">
+          <p><strong>接收人：</strong>${escapeHtml(delivery.receiver)}</p>
+          <p><strong>交付方式：</strong>${escapeHtml(delivery.method)}</p>
+          <p><strong>备注：</strong>${escapeHtml(delivery.notes || '无')}</p>
+          <p><strong>交付时间：</strong>${formatTime(delivery.deliveredAt)}</p>
+        </div>
+      </section>
+      ` : ''}
+
+      <div class="print-footer">
+        <p>本单据为系统自动生成，作为客户取件凭证</p>
+        <p>打印时间：${formatTime(new Date().toISOString())}</p>
+      </div>
+    </div>
+  `;
+}
+
+function openPrintDialog(order) {
+  els.printDialogTitle.textContent = `打印工单 ${order.orderNo}`;
+  els.printContent.innerHTML = buildPrintView(order);
+  els.printDialog.showModal();
+}
+
+function handlePrint() {
+  window.print();
+}
+
 function handleOrderAction(event) {
   const button = event.target.closest('button[data-action]');
   if (!button || button.disabled) return;
@@ -315,7 +515,8 @@ function handleOrderAction(event) {
     refurbishment: refurbishmentDialog,
     'quality-check': qualityCheckDialog,
     deliver: deliverDialog,
-    cancel: cancelDialog
+    cancel: cancelDialog,
+    print: openPrintDialog
   };
   dialogs[button.dataset.action]?.(order);
 }
@@ -341,11 +542,17 @@ els.statusFilter.addEventListener('change', event => {
   state.statusFilter = event.target.value;
   renderOrders();
 });
+els.roleSwitch.addEventListener('change', event => {
+  state.currentRole = event.target.value;
+  renderOrders();
+});
 els.intakeForm.addEventListener('submit', submitIntake);
 els.orderList.addEventListener('click', handleOrderAction);
 els.actionForm.addEventListener('submit', submitAction);
 els.closeDialogBtn.addEventListener('click', () => els.actionDialog.close());
 els.dialogCancelBtn.addEventListener('click', () => els.actionDialog.close());
+els.closePrintBtn.addEventListener('click', () => els.printDialog.close());
+els.printBtn.addEventListener('click', handlePrint);
 
 loadDashboard().catch(error => {
   els.orderList.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;

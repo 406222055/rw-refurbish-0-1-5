@@ -13,6 +13,10 @@
         <h1>二手设备翻新工单</h1>
       </div>
       <div class="top-actions">
+        <select id="roleSwitch" aria-label="用户角色">
+          <option value="operator">普通操作员</option>
+          <option value="admin">管理员</option>
+        </select>
         <select id="statusFilter" aria-label="按状态筛选"></select>
         <button id="refreshBtn" class="secondary-btn" type="button">刷新</button>
       </div>
@@ -131,6 +135,17 @@
           <button class="primary-btn" type="submit" id="dialogSubmitBtn">保存</button>
         </div>
       </form>
+    </dialog>
+
+    <dialog id="printDialog" class="print-dialog">
+      <div class="print-toolbar no-print">
+        <h2 id="printDialogTitle">工单打印</h2>
+        <div class="print-actions">
+          <button class="primary-btn" type="button" id="printBtn">打印</button>
+          <button class="secondary-btn" type="button" id="closePrintBtn">关闭</button>
+        </div>
+      </div>
+      <div id="printContent" class="print-content"></div>
     </dialog>
 
     <script src="./app.js"></script>
