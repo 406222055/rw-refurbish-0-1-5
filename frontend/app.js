@@ -81,6 +81,11 @@ function canPrint(order) {
   return ['ready', 'delivered'].includes(order.status);
 }
 
+function shouldShowPrintBtn(order) {
+  if (state.currentRole === 'admin') return true;
+  return ['ready', 'delivered'].includes(order.status);
+}
+
 async function loadDashboard() {
   state.dashboard = await request('/api/dashboard');
   render();
@@ -166,7 +171,7 @@ function renderOrders() {
           <button class="secondary-btn" data-action="quality-check" data-id="${order.id}" ${!order.canQualityCheck ? 'disabled' : ''}>质检</button>
           <button class="primary-btn" data-action="deliver" data-id="${order.id}" ${!order.canDeliver ? 'disabled' : ''}>交付</button>
           <button class="danger-btn" data-action="cancel" data-id="${order.id}" ${order.status === 'delivered' || order.status === 'cancelled' ? 'disabled' : ''}>取消</button>
-          <button class="secondary-btn print-btn" data-action="print" data-id="${order.id}" ${!canPrint(order) ? 'disabled' : ''}>打印工单</button>
+          ${shouldShowPrintBtn(order) ? `<button class="secondary-btn print-btn" data-action="print" data-id="${order.id}">打印工单</button>` : ''}
         </div>
       </article>
     `;
@@ -472,17 +477,22 @@ function buildPrintView(order) {
       </section>
       ` : ''}
 
-      ${delivery ? `
       <section class="print-section">
         <h2>交付记录</h2>
+        ${delivery ? `
         <div class="delivery-block">
           <p><strong>接收人：</strong>${escapeHtml(delivery.receiver)}</p>
           <p><strong>交付方式：</strong>${escapeHtml(delivery.method)}</p>
           <p><strong>备注：</strong>${escapeHtml(delivery.notes || '无')}</p>
           <p><strong>交付时间：</strong>${formatTime(delivery.deliveredAt)}</p>
         </div>
+        ` : `
+        <div class="delivery-empty">
+          <p><span class="delivery-status">尚未交付</span></p>
+          <p class="muted">当前工单状态：${escapeHtml(order.statusLabel)}。待质检通过完成交付后，此处将显示交付详情。</p>
+        </div>
+        `}
       </section>
-      ` : ''}
 
       <div class="print-footer">
         <p>本单据为系统自动生成，作为客户取件凭证</p>

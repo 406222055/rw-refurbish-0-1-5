@@ -696,6 +696,27 @@ dialog::backdrop {
   font-style: italic;
 }
 
+.delivery-empty {
+  background: #fef7ed;
+  padding: 14px 18px;
+  border-radius: 6px;
+  border-left: 3px solid var(--warning-ink);
+}
+
+.delivery-empty p {
+  margin: 4px 0;
+}
+
+.delivery-status {
+  display: inline-block;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--warning-ink);
+  background: var(--warning-bg);
+}
+
 .print-footer {
   margin-top: 30px;
   padding-top: 16px;
@@ -763,7 +784,8 @@ dialog::backdrop {
   .diagnosis-block,
   .refurbish-item,
   .qc-block,
-  .delivery-block {
+  .delivery-block,
+  .delivery-empty {
     background: #f5f5f5;
     border-left: 3px solid #666;
     break-inside: avoid;
